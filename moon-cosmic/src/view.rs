@@ -37,25 +37,49 @@ pub fn view_panel(icon: &Handle) -> cosmic::Element<'_, Msg> {
 
 // ── Popup ────────────────────────────────────────────────────
 
-fn build_event_rows(info: &MoonInfo) -> Vec<cosmic::Element<'_, Msg>> {
-    let now_str = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+fn build_event_rows<'a>(
+    info: &'a MoonInfo,
+    all_icons: &'a [Handle],
+) -> Vec<cosmic::Element<'a, Msg>> {
     let c = &info.calendar;
+    let now_jd = c.julian_date;
 
-    let mut events: Vec<(&str, &str)> = vec![
-        ("Next New Moon:", &c.next_new_moon_utc),
-        ("Next Full Moon:", &c.full_moon_utc),
-        ("Next Half Moon (first):", &c.first_quarter_utc),
-        ("Next Half Moon (last):", &c.last_quarter_utc),
+    // Tuple: (icon_idx, label, jd, utc_str)
+    // Indices: 0 -> moon-1-NM, 14 -> moon-15-FM, 7 -> moon-8-FQ, 21 -> moon-22-LQ
+    let mut events: Vec<(usize, &str, f64, &str)> = vec![
+        (0, "Next New Moon:", c.next_new_moon, &c.next_new_moon_utc),
+        (14, "Next Full Moon:", c.full_moon, &c.full_moon_utc),
+        (7, "Next Half Moon (first):", c.first_quarter, &c.first_quarter_utc),
+        (21, "Next Half Moon (last):", c.last_quarter, &c.last_quarter_utc),
     ];
 
-    events.retain(|(_, s)| *s > now_str.as_str());
-    events.sort_by(|a, b| a.1.cmp(b.1));
+    events.retain(|(_, _, jd, _)| *jd > now_jd);
+    events.sort_by(|a, b| a.2.total_cmp(&b.2));
 
     events
         .iter()
-        .map(|(label, dt)| field_row(*label, format_in_tz(dt, &info.tz_name), 113.0).into())
+        .map(|(icon_idx, label, _, dt)| {
+            cosmic::widget::row![
+                cosmic::widget::text(*label)
+                    .width(cosmic::iced::Length::Fixed(113.0))
+                    .size(10.0),
+                cosmic::widget::row![
+                    cosmic::widget::image(all_icons[*icon_idx].clone())
+                        .width(12)
+                        .height(12),
+                    cosmic::widget::text(format_in_tz(dt, &info.tz_name)).size(10.0),
+                ]
+                .spacing(4)
+                .align_y(cosmic::iced::Alignment::Center),
+            ]
+            .spacing(8)
+            .align_y(cosmic::iced::Alignment::Center)
+            .into()
+        })
         .collect()
 }
+
+
 
 fn build_city_picker<'a>(
     open: bool,
@@ -114,7 +138,7 @@ pub fn view_popup<'a>(
 
     let p = &info.phase;
     let c = &info.calendar;
-    let event_rows = build_event_rows(info);
+    let event_rows = build_event_rows(info, all_icons);
     let mh = &info.moon_horizon;
 
     let day_options: Vec<String> = (0..=14)
