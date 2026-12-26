@@ -40,7 +40,7 @@ jobs:
     needs: meta
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Sync version from tag in Cargo.toml and metainfo.xml
         run: |
@@ -98,7 +98,7 @@ jobs:
             io.github.gavril_amarant.cosmic-ext-applet-moon
 
       - name: Upload Flatpak bundle to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
           files: cosmic-ext-applet-moon_x86_64.flatpak
@@ -107,7 +107,7 @@ jobs:
     needs: meta
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Sync version from tag in Cargo.toml and metainfo.xml
         run: |
@@ -144,7 +144,7 @@ jobs:
           cp target/generate-rpm/cosmic-ext-applet-moon-*.x86_64.rpm target/generate-rpm/cosmic-ext-applet-moon_x86_64.rpm
 
       - name: Upload Linux packages to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
           files: |
@@ -221,7 +221,7 @@ jobs:
     needs: meta
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Sync version from tag in Cargo.toml
         shell: pwsh
@@ -245,7 +245,7 @@ jobs:
           Copy-Item moon-windows\target\release\moon-windows.exe moon-windows\target\release\moon-phase-windows-x86_64.exe
 
       - name: Upload Windows .exe to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
           files: moon-windows/target/release/moon-phase-windows-x86_64.exe
