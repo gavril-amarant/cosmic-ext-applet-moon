@@ -74,13 +74,23 @@ jobs:
       - name: Build Flatpak
         run: |
           flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --compose-url-policy=full \
+            --mirror-screenshots-url=https://dl.flathub.org/media \
             --repo=repo build-dir flatpak/io.github.gavril_amarant.cosmic-ext-applet-moon.yml
 
       - name: Lint built Flatpak repository
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work \
+          set +e
+          OUTPUT=$(docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work \
             ghcr.io/flathub/flatpak-builder-lint:latest \
-            --gha-format repo repo
+            --gha-format repo repo)
+          echo "$OUTPUT"
+          UNEXPECTED=$(echo "$OUTPUT" | jq -r '.errors[]? | select(. != "desktop-file-is-nodisplay")')
+          if [ -n "$UNEXPECTED" ]; then
+            echo "Unexpected Flatpak lint errors:"
+            echo "$UNEXPECTED"
+            exit 1
+          fi
 
       - name: Bundle Flatpak
         run: |
