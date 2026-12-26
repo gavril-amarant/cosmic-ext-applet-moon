@@ -67,7 +67,8 @@ jobs:
 
       - name: Lint Flatpak manifest
         run: |
-          docker run --rm -v "$PWD:/work" -w /work ghcr.io/flathub/flatpak-builder-lint:latest \
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+            ghcr.io/flathub/flatpak-builder-lint:latest \
             --gha-format manifest flatpak/io.github.gavril_amarant.cosmic-ext-applet-moon.yml
 
       - name: Build Flatpak
@@ -77,7 +78,8 @@ jobs:
 
       - name: Lint built Flatpak repository
         run: |
-          docker run --rm -v "$PWD:/work" -w /work ghcr.io/flathub/flatpak-builder-lint:latest \
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
+            ghcr.io/flathub/flatpak-builder-lint:latest \
             --gha-format repo repo
 
       - name: Bundle Flatpak
