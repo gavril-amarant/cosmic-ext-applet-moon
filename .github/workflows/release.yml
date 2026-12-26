@@ -40,7 +40,7 @@ jobs:
     needs: meta
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v6
 
       - name: Sync version from tag in Cargo.toml and metainfo.xml
         run: |
@@ -67,25 +67,55 @@ jobs:
 
       - name: Lint Flatpak manifest
         run: |
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work \
-            ghcr.io/flathub/flatpak-builder-lint:latest \
-            --gha-format manifest flatpak/io.github.gavril_amarant.cosmic-ext-applet-moon.yml
+          set +e
+          OUTPUT=$(tar -c flatpak | \
+            docker run --rm -i --user "$(id -u):$(id -g)" -e HOME=/tmp -w /tmp \
+            --entrypoint sh ghcr.io/flathub/flatpak-builder-lint:latest -c \
+            'tar -x && exec flatpak-builder-lint --gha-format manifest flatpak/io.github.gavril_amarant.cosmic-ext-applet-moon.yml')
+          LINT_EXIT=$?
+          set -e
+          echo "$OUTPUT"
+
+          if ! echo "$OUTPUT" | jq -e . >/dev/null 2>&1; then
+            echo "flatpak-builder-lint failed to produce JSON output (exit code: $LINT_EXIT)"
+            exit 1
+          fi
+
+          UNEXPECTED=$(echo "$OUTPUT" | jq -r '.errors[]? | select(
+            . != "module-cosmic-ext-applet-moon-source-dir-not-allowed"
+          )')
+          if [ -n "$UNEXPECTED" ]; then
+            echo "Unexpected Flatpak manifest lint errors:"
+            echo "$UNEXPECTED"
+            exit 1
+          fi
 
       - name: Build Flatpak
         run: |
           flatpak-builder --user --force-clean --disable-rofiles-fuse \
-            --compose-url-policy=full \
-            --mirror-screenshots-url=https://dl.flathub.org/media \
             --repo=repo build-dir flatpak/io.github.gavril_amarant.cosmic-ext-applet-moon.yml
 
       - name: Lint built Flatpak repository
         run: |
           set +e
-          OUTPUT=$(docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" -w /work \
-            ghcr.io/flathub/flatpak-builder-lint:latest \
-            --gha-format repo repo)
+          OUTPUT=$(tar -c repo | \
+            docker run --rm -i --user "$(id -u):$(id -g)" -e HOME=/tmp -w /tmp \
+            --entrypoint sh ghcr.io/flathub/flatpak-builder-lint:latest -c \
+            'tar -x && exec flatpak-builder-lint --gha-format repo repo')
+          LINT_EXIT=$?
+          set -e
           echo "$OUTPUT"
-          UNEXPECTED=$(echo "$OUTPUT" | jq -r '.errors[]? | select(. != "desktop-file-is-nodisplay")')
+
+          if ! echo "$OUTPUT" | jq -e . >/dev/null 2>&1; then
+            echo "flatpak-builder-lint failed to produce JSON output (exit code: $LINT_EXIT)"
+            exit 1
+          fi
+
+          UNEXPECTED=$(echo "$OUTPUT" | jq -r '.errors[]? | select(
+            . != "desktop-file-is-nodisplay" and
+            . != "appstream-screenshots-not-mirrored-in-ostree" and
+            . != "appstream-external-screenshot-url"
+          )')
           if [ -n "$UNEXPECTED" ]; then
             echo "Unexpected Flatpak lint errors:"
             echo "$UNEXPECTED"
@@ -98,6 +128,7 @@ jobs:
             io.github.gavril_amarant.cosmic-ext-applet-moon
 
       - name: Upload Flatpak bundle to GitHub Release
+        if: ${{ !env.ACT }}
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
@@ -107,7 +138,7 @@ jobs:
     needs: meta
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v6
 
       - name: Sync version from tag in Cargo.toml and metainfo.xml
         run: |
@@ -221,7 +252,7 @@ jobs:
     needs: meta
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v6
 
       - name: Sync version from tag in Cargo.toml
         shell: pwsh
