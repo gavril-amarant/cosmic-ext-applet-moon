@@ -36,12 +36,78 @@ jobs:
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "deb_ver=${DEB_VER}" >> "$GITHUB_OUTPUT"
+  build-and-lint-flatpak:
+    needs: meta
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync version from tag in Cargo.toml and metainfo.xml
+        run: |
+          VER="${{ needs.meta.outputs.deb_ver }}"
+          RELEASE_DATE=$(date +%Y-%m-%d)
+
+          # Update [workspace.package] version in root Cargo.toml
+          sed -i "0,/^version = \"[^\"]*\"/s//version = \"${VER}\"/" Cargo.toml
+
+          # Update top <release> version & date in metainfo.xml
+          sed -i "0,/<release version=\"[^\"]*\" date=\"[^\"]*\">/s//<release version=\"${VER}\" date=\"${RELEASE_DATE}\">/" \
+            assets/io.github.gavril_amarant.cosmic-ext-applet-moon.metainfo.xml
+
+      - name: Install Flatpak, flatpak-builder, and linter
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub \
+            org.freedesktop.Platform//26.08 \
+            org.freedesktop.Sdk//26.08 \
+            org.freedesktop.Sdk.Extension.rust-stable//26.08
+          docker pull ghcr.io/flathub/flatpak-builder-lint:latest
+
+      - name: Lint Flatpak manifest
+        run: |
+          docker run --rm -v "$PWD:/app" -w /app ghcr.io/flathub/flatpak-builder-lint:latest \
+            --gha-format manifest flatpak/io.github.gavril_amarant.cosmic-ext-applet-moon.yml
+
+      - name: Build Flatpak
+        run: |
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --repo=repo build-dir flatpak/io.github.gavril_amarant.cosmic-ext-applet-moon.yml
+
+      - name: Lint built Flatpak repository
+        run: |
+          docker run --rm -v "$PWD:/app" -w /app ghcr.io/flathub/flatpak-builder-lint:latest \
+            --gha-format repo repo
+
+      - name: Bundle Flatpak
+        run: |
+          flatpak build-bundle repo cosmic-ext-applet-moon_x86_64.flatpak \
+            io.github.gavril_amarant.cosmic-ext-applet-moon
+
+      - name: Upload Flatpak bundle to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          files: cosmic-ext-applet-moon_x86_64.flatpak
 
   build-and-publish-linux:
     needs: meta
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Sync version from tag in Cargo.toml and metainfo.xml
+        run: |
+          VER="${{ needs.meta.outputs.deb_ver }}"
+          RELEASE_DATE=$(date +%Y-%m-%d)
+
+          # Update [workspace.package] version in root Cargo.toml
+          sed -i "0,/^version = \"[^\"]*\"/s//version = \"${VER}\"/" Cargo.toml
+
+          # Update top <release> version & date in metainfo.xml
+          sed -i "0,/<release version=\"[^\"]*\" date=\"[^\"]*\">/s//<release version=\"${VER}\" date=\"${RELEASE_DATE}\">/" \
+            assets/io.github.gavril_amarant.cosmic-ext-applet-moon.metainfo.xml
 
       - name: Install build & packaging tools
         run: |
@@ -144,6 +210,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Sync version from tag in Cargo.toml
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.meta.outputs.deb_ver }}"
+          $regex = [regex]'(?m)^version = "[^"]*"'
+          foreach ($file in @("Cargo.toml", "moon-windows/Cargo.toml")) {
+            $content = Get-Content $file -Raw
+            $regex.Replace($content, "version = `"$ver`"", 1) | Set-Content $file -NoNewline
+          }
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
