@@ -22,7 +22,7 @@ A lightweight, 100% offline widget/applet that displays the current lunar phase,
     - [**Pop!\_OS / Ubuntu / Debian (`.deb`)**](#pop_os--ubuntu--debian-deb)
     - [**Fedora / openSUSE (`.rpm`)**](#fedora--opensuse-rpm)
     - [**Arch Linux**](#arch-linux)
-  - [Step 2 - Show the Applet in Your Panel or Dock](#step-2---show-the-applet-in-your-panel-or-dock)
+  - [Step 2 - Enable the applet in Panel or Dock](#step-2---enable-the-applet-in-panel-or-dock)
 - [Windows Installation **(`.exe`)**](#windows-installation-exe)
   - [Step 1 - Download \& Run the Widget](#step-1---download--run-the-widget)
   - [Step 2 - Pin the Moon Icon to Your Taskbar](#step-2---pin-the-moon-icon-to-your-taskbar)
@@ -56,12 +56,14 @@ A lightweight, 100% offline widget/applet that displays the current lunar phase,
     ```bash
     sudo apt install --reinstall ~/Downloads/cosmic-ext-applet-moon_amd64.deb
     ```
+  - Follow [Step 2](#step-2---show-the-applet-in-your-panel-or-dock) below
 #### **Fedora / openSUSE (`.rpm`)**
   - Download **[cosmic-ext-applet-moon_x86_64.rpm](https://github.com/gavril-amarant/cosmic-ext-applet-moon/releases/latest/download/cosmic-ext-applet-moon_x86_64.rpm)**.
   - Double-click the downloaded file and click **Install**, <i>**or**</i> run this command in terminal:
     ```bash
     sudo dnf install -y ~/Downloads/cosmic-ext-applet-moon_x86_64.rpm
     ```
+  - Follow [Step 2](#step-2---show-the-applet-in-your-panel-or-dock) below
 #### **Arch Linux**
   ```bash
   sudo pacman -S just
@@ -70,8 +72,8 @@ A lightweight, 100% offline widget/applet that displays the current lunar phase,
   just install
   rm -rf /tmp/cosmic-ext-applet-moon
   ```
-
-### Step 2 - Show the Applet in Your Panel or Dock
+- Follow [Step 2](#step-2---show-the-applet-in-your-panel-or-dock) below
+### Step 2 - Enable the applet in Panel or Dock
 1. Open **COSMIC Settings** → **Desktop** → **Panel** (or **Dock**).
 <p align="center">
   <img src="assets/screenshots/settings1.png" alt="COSMIC Settings Panel" width="620">
