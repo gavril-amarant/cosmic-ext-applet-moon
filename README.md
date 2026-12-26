@@ -88,6 +88,7 @@ A lightweight, 100% offline widget/applet that displays the current lunar phase,
 </p>
 
 3. Select **Moon Phase** from the list and place it in your preferred panel section (Left, Center, or Right).
+- <i>**Note:** Sometimes it may take a few moments for the list of Applets to be refreshed and show the new applet. If you do not see the applet in the list, close COSMIC Settings, wait a few moments and try again </i>
 <p align="center">
   <img src="assets/screenshots/settings4.png" alt="Select Moon Phase" width="620">
 </p>
@@ -101,6 +102,7 @@ A lightweight, 100% offline widget/applet that displays the current lunar phase,
 1. Download **[moon-phase-windows-x86_64.exe](https://github.com/gavril-amarant/cosmic-ext-applet-moon/releases/latest/download/moon-phase-windows-x86_64.exe)**.
 2. Move `moon-phase-windows-x86_64.exe` to a permanent folder (such as `Documents` or `Programs`) so it isn't accidentally deleted when clearing `Downloads`.
 3. Double-click **moon-phase-windows-x86_64.exe** to start it (no installation wizard required—autostart with Windows is enabled automatically on first run and can be toggled inside the popup).
+- <i>**Note:** If you get a popup **Windows protected your PC**, just click **Run anyway** or **More Info -> Run Anyway** </i>
 
 <p align="center">
   <img src="assets/screenshots/windows_moon_info.png" alt="Moon Info" width="620">
