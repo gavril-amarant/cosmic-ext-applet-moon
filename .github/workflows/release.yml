@@ -76,8 +76,17 @@ jobs:
           set -e
           echo "$OUTPUT"
 
+          if [ -z "$OUTPUT" ]; then
+            if [ "$LINT_EXIT" -ne 0 ]; then
+              echo "flatpak-builder-lint crashed without output (exit code: $LINT_EXIT)"
+              exit 1
+            fi
+            echo "Manifest lint passed with no issues."
+            exit 0
+          fi
+
           if ! echo "$OUTPUT" | jq -e . >/dev/null 2>&1; then
-            echo "flatpak-builder-lint failed to produce JSON output (exit code: $LINT_EXIT)"
+            echo "flatpak-builder-lint produced invalid JSON (exit code: $LINT_EXIT)"
             exit 1
           fi
 
