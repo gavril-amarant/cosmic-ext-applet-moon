@@ -10,6 +10,12 @@ use moon_core::utils::{APP_ID, format_in_tz, format_age, get_moon_phase_bytes};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::iced::widget::scrollable::{self, AbsoluteOffset, RelativeOffset};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StripScrollDir {
+    Left,
+    Right,
+}
+
 
 #[derive(Debug, Clone)]
 pub enum Msg {
@@ -28,6 +34,12 @@ pub enum Msg {
     ScrollStripRight,
     StripScrolled(scrollable::Viewport),
     ScrollStripToCurrent,
+    StripHoverEnter(usize),
+    StripHoverExit(usize),
+    StripLeave,
+    StripEdgeEnter(StripScrollDir),
+    StripEdgeExit,
+    StripAutoScrollTick,
 }
 
 pub struct MoonApplet {
@@ -43,6 +55,8 @@ pub struct MoonApplet {
     pub strip_offset_x: f32,    
     pub strip_rel_x: f32,
     pub strip_max_x: f32,
+    pub hovered_strip_idx: Option<usize>,
+    pub strip_auto_scroll: Option<StripScrollDir>,
 }
 
 
@@ -83,7 +97,8 @@ impl cosmic::Application for MoonApplet {
             strip_offset_x: 0.0,
             strip_rel_x: 0.0,
             strip_max_x: 500.0,
-
+            hovered_strip_idx: None,
+            strip_auto_scroll: None,
         };
         let notify_task = app.check_moon_notifications();
 
@@ -111,6 +126,7 @@ impl cosmic::Application for MoonApplet {
                     self.config.notify_days,
                     self.config.notify_hours,
                     self.strip_rel_x,
+                    self.hovered_strip_idx,
                 ))
                 .max_width(580.0)
                 .into()
@@ -264,14 +280,58 @@ impl cosmic::Application for MoonApplet {
                 );
             }
 
+            Msg::StripHoverEnter(idx) => {
+                self.hovered_strip_idx = Some(idx);
+            }
+
+            Msg::StripHoverExit(idx) => {
+                if self.hovered_strip_idx == Some(idx) {
+                    self.hovered_strip_idx = None;
+                }
+            }
+
+            Msg::StripLeave => {
+                self.hovered_strip_idx = None;
+                self.strip_auto_scroll = None;
+            }
+            Msg::StripEdgeEnter(dir) => {
+                self.strip_auto_scroll = Some(dir);
+            }
+            Msg::StripEdgeExit => {
+                self.strip_auto_scroll = None;
+            }
+            Msg::StripAutoScrollTick => {
+                if let Some(dir) = self.strip_auto_scroll {
+                    let delta_x = match dir {
+                        StripScrollDir::Left => -12.0,
+                        StripScrollDir::Right => 12.0,
+                    };
+                    return cosmic::iced::widget::scrollable::scroll_by(
+                        lunation_scroll_id(),
+                        cosmic::iced::widget::scrollable::AbsoluteOffset { x: delta_x, y: 0.0 },
+                    );
+                }
+            }
+
 
         }
         Task::none()
     }
 
     fn subscription(&self) -> cosmic::iced::Subscription<Msg> {
-        cosmic::iced::time::every(std::time::Duration::from_secs(60)).map(|_| Msg::Tick)
-    }   
+        let tick = cosmic::iced::time::every(std::time::Duration::from_secs(60))
+            .map(|_| Msg::Tick);
+
+        let auto_scroll = if self.strip_auto_scroll.is_some() {
+            cosmic::iced::time::every(std::time::Duration::from_millis(30))
+                .map(|_| Msg::StripAutoScrollTick)
+        } else {
+            cosmic::iced::Subscription::none()
+        };
+
+        cosmic::iced::Subscription::batch([tick, auto_scroll])
+    }
+   
 
     fn on_close_requested(&self, id: Id) -> Option<Msg> {
         Some(Msg::PopupClosed(id))

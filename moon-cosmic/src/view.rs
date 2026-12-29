@@ -134,6 +134,7 @@ pub fn view_popup<'a>(
     notify_days: u32,
     notify_hours: u32,
     strip_rel_x: f32,
+    hovered_strip_idx: Option<usize>,
 ) -> cosmic::Element<'a, Msg> {
 
     let p = &info.phase;
@@ -188,7 +189,7 @@ pub fn view_popup<'a>(
         .spacing(8)
         .align_y(cosmic::iced::Alignment::Center),
         cosmic::iced::widget::rule::horizontal(2),
-        build_lunation_strip(info.day, all_icons, &info.lunation_days, strip_rel_x),
+        build_lunation_strip(info.day, all_icons, &info.lunation_days, hovered_strip_idx, strip_rel_x),
         cosmic::iced::widget::rule::horizontal(2),
         cosmic::iced::widget::row![
             cosmic::iced::widget::column![
@@ -297,8 +298,12 @@ fn build_lunation_strip<'a>(
     current_day: usize,
     all_icons: &'a [Handle],
     lunation_days: &'a [LunationDayInfo],
+    hovered_idx: Option<usize>,
     strip_rel_x: f32,
 ) -> cosmic::Element<'a, Msg> {
+    let base_size = 18.0_f32;
+    let active_idx = hovered_idx.unwrap_or_else(|| current_day.saturating_sub(1));
+
     let items: Vec<cosmic::Element<'a, Msg>> = all_icons
         .iter()
         .enumerate()
@@ -306,9 +311,17 @@ fn build_lunation_strip<'a>(
             let day = idx + 1;
             let is_current = day == current_day;
 
+            let scale = match idx.abs_diff(active_idx) {
+                0 => 1.55, // ~28px
+                1 => 1.27, // ~24px
+                2 => 1.12, // ~20.5px
+                _ => 1.0,  // 18px
+            };
+            let icon_size = (base_size * scale).round();
+
             let img = cosmic::widget::image(handle.clone())
-                .width(18)
-                .height(18);
+                .width(icon_size)
+                .height(icon_size);
 
             let cell = cosmic::widget::container(img)
                 .padding(2)
@@ -341,19 +354,39 @@ fn build_lunation_strip<'a>(
                     cosmic::widget::text(format!("Day {}", day)).size(10.0).into()
                 };
 
-            cosmic::widget::tooltip(
+            let with_tooltip = cosmic::widget::tooltip(
                 cell,
                 tooltip_body,
                 cosmic::widget::tooltip::Position::Top,
             )
-            .into()
+            .gap(6)
+            .style(|theme: &cosmic::Theme| {
+                let cosmic = theme.cosmic();
+                cosmic::iced::widget::container::Style {
+                    background: Some(cosmic::iced::Background::Color(
+                        cosmic.bg_component_color().into(),
+                    )),
+                    text_color: Some(cosmic.on_bg_color().into()),
+                    border: cosmic::iced::Border {
+                        color: cosmic.bg_divider().into(),
+                        width: 1.0,
+                        radius: 6.0.into(), // Adjust corner roundness (e.g., 4.0, 6.0, or cosmic.corner_radii.radius_xs.into())
+                    },
+                    ..Default::default()
+                }
+            });
+
+            // Individual cell only needs on_enter; the outer strip handles on_exit
+            cosmic::widget::mouse_area(with_tooltip)
+                .on_enter(Msg::StripHoverEnter(idx))
+                .into()
         })
         .collect();
 
-
     let strip_row = cosmic::iced::widget::row(items)
         .spacing(4)
-        .padding([0, 6, 0, 2])
+        .padding([0, 8, 0, 8])
+        .height(34)
         .align_y(cosmic::iced::Alignment::Center);
 
     let scroller = cosmic::widget::scrollable(strip_row)
@@ -364,28 +397,52 @@ fn build_lunation_strip<'a>(
         .on_scroll(Msg::StripScrolled)
         .width(cosmic::iced::Length::Fill);
 
+    // Invisible left and right hover zones for smooth auto-scroll
     let can_scroll_left = strip_rel_x > 0.01;
     let can_scroll_right = strip_rel_x < 0.99;
 
-    let left_btn = cosmic::widget::button::icon(
-        cosmic::widget::icon::from_name("go-previous-symbolic"),
-    )
-    .icon_size(14)
-    .padding(4)
-    .on_press_maybe(can_scroll_left.then_some(Msg::ScrollStripLeft));
+    let left_edge: cosmic::Element<'a, Msg> = if can_scroll_left {
+        cosmic::widget::mouse_area(
+            cosmic::widget::Space::new()
+                .width(24)
+                .height(34),
+        )
+        .on_enter(Msg::StripEdgeEnter(crate::moon_applet::StripScrollDir::Left))
+        .on_exit(Msg::StripEdgeExit)
+        .into()
+    } else {
+        cosmic::widget::Space::new().width(0).height(34).into()
+    };
 
-    let right_btn = cosmic::widget::button::icon(
-        cosmic::widget::icon::from_name("go-next-symbolic"),
-    )
-    .icon_size(14)
-    .padding(4)
-    .on_press_maybe(can_scroll_right.then_some(Msg::ScrollStripRight));
+    let right_edge: cosmic::Element<'a, Msg> = if can_scroll_right {
+        cosmic::widget::mouse_area(
+            cosmic::widget::Space::new()
+                .width(24)
+                .height(34),
+        )
+        .on_enter(Msg::StripEdgeEnter(crate::moon_applet::StripScrollDir::Right))
+        .on_exit(Msg::StripEdgeExit)
+        .into()
+    } else {
+        cosmic::widget::Space::new().width(0).height(34).into()
+    };
 
-    cosmic::iced::widget::row![left_btn, scroller, right_btn]
-        .spacing(4)
-        .align_y(cosmic::iced::Alignment::Center)
-        .width(cosmic::iced::Length::Fill)
+    let edge_overlay = cosmic::iced::widget::row![
+        left_edge,
+        cosmic::widget::Space::new().width(cosmic::iced::Length::Fill),
+        right_edge,
+    ]
+    .height(34)
+    .width(cosmic::iced::Length::Fill);
+
+    let stacked_strip = cosmic::iced::widget::stack![
+        scroller,
+        edge_overlay,
+    ]
+    .width(cosmic::iced::Length::Fill);
+
+    // Outer mouse_area reliably catches cursor exit from the entire strip
+    cosmic::widget::mouse_area(stacked_strip)
+        .on_exit(Msg::StripLeave)
         .into()
 }
-
-
