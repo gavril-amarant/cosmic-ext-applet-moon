@@ -1,5 +1,5 @@
 use cosmic::iced::widget::image::Handle;
-use moon_core::astronomy::{MoonInfo};
+use moon_core::astronomy::{LunationDayInfo, MoonInfo};
 use moon_core::utils::{APP_HOMEPAGE, APP_VERSION, format_age, format_in_tz};
 use crate::moon_applet::Msg;
 use moon_core::location_utils::CityEntry;
@@ -188,7 +188,7 @@ pub fn view_popup<'a>(
         .spacing(8)
         .align_y(cosmic::iced::Alignment::Center),
         cosmic::iced::widget::rule::horizontal(2),
-        build_lunation_strip(info.day, all_icons, strip_rel_x),        
+        build_lunation_strip(info.day, all_icons, &info.lunation_days, strip_rel_x),
         cosmic::iced::widget::rule::horizontal(2),
         cosmic::iced::widget::row![
             cosmic::iced::widget::column![
@@ -296,6 +296,7 @@ pub fn view_popup<'a>(
 fn build_lunation_strip<'a>(
     current_day: usize,
     all_icons: &'a [Handle],
+    lunation_days: &'a [LunationDayInfo],
     strip_rel_x: f32,
 ) -> cosmic::Element<'a, Msg> {
     let items: Vec<cosmic::Element<'a, Msg>> = all_icons
@@ -324,14 +325,31 @@ fn build_lunation_strip<'a>(
                     style
                 });
 
+            let tooltip_body: cosmic::Element<'a, Msg> =
+                if let Some(d_info) = lunation_days.get(idx) {
+                    cosmic::widget::column![
+                        cosmic::widget::text(&d_info.date_label)
+                            .size(10.0)
+                            .font(cosmic::font::bold()),
+                        cosmic::widget::text(&d_info.phase_name).size(10.0),
+                        cosmic::widget::text(format!("Illumination: {:.1}%", d_info.illumination))
+                            .size(10.0),
+                    ]
+                    .spacing(2)
+                    .into()
+                } else {
+                    cosmic::widget::text(format!("Day {}", day)).size(10.0).into()
+                };
+
             cosmic::widget::tooltip(
                 cell,
-                cosmic::widget::text(format!("Day {}", day)).size(10.0),
+                tooltip_body,
                 cosmic::widget::tooltip::Position::Top,
             )
             .into()
         })
         .collect();
+
 
     let strip_row = cosmic::iced::widget::row(items)
         .spacing(4)

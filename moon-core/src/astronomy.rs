@@ -53,6 +53,14 @@ pub struct MoonCalendarData {
 }
 
 #[derive(Debug, Clone)]
+pub struct LunationDayInfo {
+    pub date_label: String,
+    pub phase_name: String,
+    pub illumination: f64,
+}
+
+
+#[derive(Debug, Clone)]
 #[allow(dead_code)]
 pub struct MoonInfo {
     pub phase: MoonPhaseData,
@@ -68,7 +76,8 @@ pub struct MoonInfo {
     pub moons_between_moon: f64,
     pub earths_between_sun: f64,
     pub suns_between_sun: f64, 
-    pub tz_name: String,   
+    pub tz_name: String,  
+    pub lunation_days: Vec<LunationDayInfo>, 
 }
 
 // ── Computation ──────────────────────────────────────────────
@@ -121,6 +130,34 @@ impl MoonInfo {
         let earths_between_sun = sun_gap_km / (2.0 * R_EARTH);
         let suns_between_sun = sun_gap_km / (2.0 * R_SUN);
 
+        let tz: chrono_tz::Tz = tz_name.parse().unwrap_or(chrono_tz::Tz::UTC);
+        let lunation_len = (calendar_data.next_new_moon - calendar_data.last_new_moon).max(1.0);
+
+        let lunation_days: Vec<LunationDayInfo> = (0..29)
+            .map(|idx| {
+                // Sample at the midpoint of each 1/29th slice of the current lunation
+                // (For the current active day, use `now` so the tooltip matches the main view)
+                let sample_dt = if idx + 1 == day {
+                    now
+                } else {
+                    let frac = (idx as f64 + 0.5) / 29.0;
+                    let sample_jd = calendar_data.last_new_moon + frac * lunation_len;
+                    jd_to_datetime(sample_jd)
+                };
+
+                let mut sample_cal = calendar_data.clone();
+                sample_cal.julian_date = datetime_to_jd(sample_dt);
+
+                let sample_phase = compute_phase(sample_dt, &sample_cal, lat_deg, lon_deg);
+                let local_dt = sample_dt.with_timezone(&tz);
+
+                LunationDayInfo {
+                    date_label: local_dt.format("%a, %d %b %Y").to_string(),
+                    phase_name: sample_phase.phase.name,
+                    illumination: sample_phase.fraction_illuminated * 100.0,
+                }
+            })
+            .collect();
 
         Self {
             phase: phase_data,
@@ -137,6 +174,7 @@ impl MoonInfo {
             earths_between_sun,
             suns_between_sun,
             tz_name,
+            lunation_days,
         }
     }
 }
