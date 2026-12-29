@@ -1,12 +1,13 @@
-#![windows_subsystem = "windows"]
-
-mod view;
 mod autostart;
+mod view;
 
 use iced::widget::image::Handle;
 use iced::widget::scrollable::{self, AbsoluteOffset, RelativeOffset};
+#[cfg(target_os = "windows")]
+use iced::window::settings::PlatformSpecific;
 use iced::window::{self, Id, Level, Position};
 use iced::{Element, Point, Size, Subscription, Task, Theme, time};
+use image::imageops::FilterType;
 use moon_core::astronomy::MoonInfo;
 use moon_core::config::MoonConfig;
 use moon_core::location_utils::{CityEntry, all_cities};
@@ -14,12 +15,15 @@ use moon_core::utils::{APP_ID, format_age, format_in_tz, get_moon_phase_bytes};
 use std::time::Duration;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use image::imageops::FilterType;
-#[cfg(target_os = "windows")]
-use iced::window::settings::PlatformSpecific;
 
 const POPUP_WIDTH: f32 = 470.0;
-const POPUP_HEIGHT: f32 = 565.0;
+const POPUP_HEIGHT: f32 = 575.0; // Slightly taller to comfortably fit the 34px strip
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StripScrollDir {
+    Left,
+    Right,
+}
 
 #[derive(Debug, Clone)]
 pub enum Msg {
@@ -40,6 +44,11 @@ pub enum Msg {
     ScrollStripRight,
     StripScrolled(scrollable::Viewport),
     ScrollStripToCurrent,
+    StripHoverEnter(usize),
+    StripLeave,
+    StripEdgeEnter(StripScrollDir),
+    StripEdgeExit,
+    StripAutoScrollTick,
     Quit,
     ToggleAutostart(bool),
 }
@@ -59,6 +68,8 @@ struct MoonWindowsApp {
     strip_offset_x: f32,
     strip_rel_x: f32,
     strip_max_x: f32,
+    hovered_strip_idx: Option<usize>,
+    strip_auto_scroll: Option<StripScrollDir>,
     autostart_enabled: bool,
     last_tray_pos: Option<Point>,
 }
@@ -85,7 +96,6 @@ fn build_tray_icon(day: usize) -> Icon {
     let (w, h) = rgba_img.dimensions();
     Icon::from_rgba(rgba_img.into_raw(), w, h).expect("valid tray icon RGBA")
 }
-
 
 #[cfg(windows)]
 fn get_work_area() -> (f32, f32) {
@@ -130,7 +140,6 @@ fn compute_popup_pos(phys_x: f64, phys_y: f64) -> Point {
         (logical_y - POPUP_HEIGHT - 16.0).clamp(8.0, (work_bottom - POPUP_HEIGHT - 12.0).max(8.0)),
     )
 }
-
 
 impl MoonWindowsApp {
     fn new() -> (Self, Task<Msg>) {
@@ -178,6 +187,8 @@ impl MoonWindowsApp {
             strip_offset_x: 0.0,
             strip_rel_x: 0.0,
             strip_max_x: 500.0,
+            hovered_strip_idx: None,
+            strip_auto_scroll: None,
             autostart_enabled,
             last_tray_pos: None,
         };
@@ -193,21 +204,19 @@ impl MoonWindowsApp {
         };
 
         (app, startup_task)
-
     }
 
     fn refresh_moon(&mut self) {
         self.info = MoonInfo::compute(self.config.manual_tz.as_deref());
         self.icon = self.all_phase_icons[self.info.day - 1].clone();
 
-    if let Some(tray) = &self.tray_icon {
-        let _ = tray.set_icon(Some(build_tray_icon(self.info.day)));
-        let _ = tray.set_tooltip(Some(format!(
-            "{} ({:.1}%)",
-            self.info.phase.phase.name, self.info.illumination
-        )));
-    }
-
+        if let Some(tray) = &self.tray_icon {
+            let _ = tray.set_icon(Some(build_tray_icon(self.info.day)));
+            let _ = tray.set_tooltip(Some(format!(
+                "{} ({:.1}%)",
+                self.info.phase.phase.name, self.info.illumination
+            )));
+        }
     }
 
     fn check_moon_notifications(&mut self) {
@@ -253,14 +262,15 @@ impl MoonWindowsApp {
         match msg {
             Msg::InitTray => {
                 let menu = Menu::new();
-                let open_item = MenuItem::with_id(self.menu_open_id.clone(), "Open Moon Phase", true, None);
+                let open_item =
+                    MenuItem::with_id(self.menu_open_id.clone(), "Open Moon Phase", true, None);
                 let quit_item = MenuItem::with_id(self.menu_quit_id.clone(), "Quit", true, None);
                 let _ = menu.append_items(&[&open_item, &quit_item]);
 
                 if let Ok(tray) = TrayIconBuilder::new()
                     .with_id(APP_ID)
                     .with_menu(Box::new(menu))
-                    .with_menu_on_left_click(false) // Right-click = menu, Left-click = popup!
+                    .with_menu_on_left_click(false)
                     .with_tooltip(format!(
                         "{} ({:.1}%)",
                         self.info.phase.phase.name, self.info.illumination
@@ -278,7 +288,6 @@ impl MoonWindowsApp {
                 self.check_moon_notifications();
             }
             Msg::PollTray => {
-                // 1st while loop: handles mouse events on the tray icon itself
                 while let Ok(event) = TrayIconEvent::receiver().try_recv() {
                     match event {
                         TrayIconEvent::Click {
@@ -294,14 +303,13 @@ impl MoonWindowsApp {
                             }
                             return self.update(Msg::OpenPopup(Some(pos)));
                         }
-                        TrayIconEvent::Enter { position, .. } | TrayIconEvent::Move { position, .. } => {
+                        TrayIconEvent::Enter { position, .. }
+                        | TrayIconEvent::Move { position, .. } => {
                             self.last_tray_pos = Some(compute_popup_pos(position.x, position.y));
                         }
                         _ => {}
                     }
                 }
-
-                // 2nd while loop: handles clicks on the right-click context menu items
                 while let Ok(event) = MenuEvent::receiver().try_recv() {
                     if event.id == self.menu_open_id {
                         return self.update(Msg::OpenPopup(self.last_tray_pos));
@@ -310,12 +318,13 @@ impl MoonWindowsApp {
                     }
                 }
             }
-
             Msg::OpenPopup(pos) => {
                 if let Some(id) = self.popup {
                     return window::gain_focus(id);
                 }
-                let target_pos = pos.or(self.last_tray_pos).unwrap_or_else(default_bottom_right_pos);
+                let target_pos = pos
+                    .or(self.last_tray_pos)
+                    .unwrap_or_else(default_bottom_right_pos);
                 let position = Position::Specific(target_pos);
                 let (id, open_task) = window::open(window::Settings {
                     size: Size::new(POPUP_WIDTH, POPUP_HEIGHT),
@@ -328,32 +337,31 @@ impl MoonWindowsApp {
                     platform_specific: PlatformSpecific {
                         skip_taskbar: true,
                         ..Default::default()
-                    },                    
+                    },
                     ..Default::default()
                 });
                 self.popup = Some(id);
-
                 let progress = ((self.info.day.saturating_sub(6)) as f32 / 18.0).clamp(0.0, 1.0);
                 let scroll_task = scrollable::snap_to(
                     view::lunation_scroll_id(),
-                    RelativeOffset { x: progress, y: 0.0 },
+                    RelativeOffset {
+                        x: progress,
+                        y: 0.0,
+                    },
                 );
-                return Task::batch([
-                    open_task.discard(),
-                    window::gain_focus(id),
-                    scroll_task,
-                ]);
+                return Task::batch([open_task.discard(), window::gain_focus(id), scroll_task]);
             }
             Msg::ClosePopup => {
                 if let Some(id) = self.popup.take() {
                     self.city_picker_open = false;
+                    self.hovered_strip_idx = None;
+                    self.strip_auto_scroll = None;
                     return window::close(id);
                 }
             }
             Msg::WindowEvent(id, event) => {
                 if Some(id) == self.popup {
                     match event {
-                        // Dismiss popup when clicking outside on Windows desktop
                         window::Event::Unfocused | window::Event::CloseRequested => {
                             return self.update(Msg::ClosePopup);
                         }
@@ -408,29 +416,62 @@ impl MoonWindowsApp {
                 self.strip_offset_x = (self.strip_offset_x - 130.0).max(0.0);
                 return scrollable::scroll_to(
                     view::lunation_scroll_id(),
-                    AbsoluteOffset { x: self.strip_offset_x, y: 0.0 },
+                    AbsoluteOffset {
+                        x: self.strip_offset_x,
+                        y: 0.0,
+                    },
                 );
             }
             Msg::ScrollStripRight => {
                 self.strip_offset_x = (self.strip_offset_x + 130.0).min(self.strip_max_x);
                 return scrollable::scroll_to(
                     view::lunation_scroll_id(),
-                    AbsoluteOffset { x: self.strip_offset_x, y: 0.0 },
+                    AbsoluteOffset {
+                        x: self.strip_offset_x,
+                        y: 0.0,
+                    },
                 );
             }
             Msg::ScrollStripToCurrent => {
                 let progress = ((self.info.day.saturating_sub(6)) as f32 / 18.0).clamp(0.0, 1.0);
                 return scrollable::snap_to(
                     view::lunation_scroll_id(),
-                    RelativeOffset { x: progress, y: 0.0 },
+                    RelativeOffset {
+                        x: progress,
+                        y: 0.0,
+                    },
                 );
+            }
+            Msg::StripHoverEnter(idx) => {
+                self.hovered_strip_idx = Some(idx);
+            }
+            Msg::StripLeave => {
+                self.hovered_strip_idx = None;
+                self.strip_auto_scroll = None;
+            }
+            Msg::StripEdgeEnter(dir) => {
+                self.strip_auto_scroll = Some(dir);
+            }
+            Msg::StripEdgeExit => {
+                self.strip_auto_scroll = None;
+            }
+            Msg::StripAutoScrollTick => {
+                if let Some(dir) = self.strip_auto_scroll {
+                    let delta_x = match dir {
+                        StripScrollDir::Left => -12.0,
+                        StripScrollDir::Right => 12.0,
+                    };
+                    return scrollable::scroll_by(
+                        view::lunation_scroll_id(),
+                        AbsoluteOffset { x: delta_x, y: 0.0 },
+                    );
+                }
             }
             Msg::Quit => return iced::exit(),
             Msg::ToggleAutostart(enabled) => {
                 autostart::set_autostart(enabled);
                 self.autostart_enabled = enabled;
-            },
-
+            }
         }
         Task::none()
     }
@@ -448,6 +489,7 @@ impl MoonWindowsApp {
                 self.config.notify_days,
                 self.config.notify_hours,
                 self.strip_rel_x,
+                self.hovered_strip_idx,
                 self.autostart_enabled,
             )
         } else {
@@ -455,13 +497,16 @@ impl MoonWindowsApp {
         }
     }
     fn subscription(&self) -> Subscription<Msg> {
-        Subscription::batch([
-            time::every(Duration::from_secs(60)).map(|_| Msg::Tick),
-            time::every(Duration::from_millis(50)).map(|_| Msg::PollTray),
-            window::events().map(|(id, event)| Msg::WindowEvent(id, event)),
-        ])
+        let tick = time::every(Duration::from_secs(60)).map(|_| Msg::Tick);
+        let poll_tray = time::every(Duration::from_millis(50)).map(|_| Msg::PollTray);
+        let win_events = window::events().map(|(id, event)| Msg::WindowEvent(id, event));
+        let auto_scroll = if self.strip_auto_scroll.is_some() {
+            time::every(Duration::from_millis(30)).map(|_| Msg::StripAutoScrollTick)
+        } else {
+            Subscription::none()
+        };
+        Subscription::batch([tick, poll_tray, win_events, auto_scroll])
     }
-
     fn theme(&self, _id: Id) -> Theme {
         Theme::Dark
     }

@@ -21,7 +21,7 @@ rpm: build
 
 # Cross-compile the Windows .exe (moon-windows)
 exe:
-    cargo build --release --target x86_64-pc-windows-gnu -p {{win_pkg}}
+    cargo build --release --target x86_64-pc-windows-gnu --manifest-path {{win_pkg}}/Cargo.toml -p {{win_pkg}}
 
 # Build all packages (.deb, .rpm, .exe)
 package-all: deb rpm exe
