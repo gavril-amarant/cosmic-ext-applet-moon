@@ -342,15 +342,8 @@ impl MoonWindowsApp {
                     ..Default::default()
                 });
                 self.popup = Some(id);
-                let progress = ((self.info.day.saturating_sub(6)) as f32 / 18.0).clamp(0.0, 1.0);
-                let scroll_task = scrollable::snap_to(
-                    view::lunation_scroll_id(),
-                    RelativeOffset {
-                        x: progress,
-                        y: 0.0,
-                    },
-                );
-                return Task::batch([open_task.discard(), window::gain_focus(id), scroll_task]);
+
+                return Task::batch([open_task.discard(), window::gain_focus(id),]);
             }
             Msg::ClosePopup => {
                 if let Some(id) = self.popup.take() {
@@ -360,16 +353,21 @@ impl MoonWindowsApp {
                     return window::close(id);
                 }
             }
+
             Msg::WindowEvent(id, event) => {
                 if Some(id) == self.popup {
                     match event {
+                        window::Event::Opened { .. } => {
+                            return self.center_strip_task();
+                        }
                         window::Event::Unfocused | window::Event::CloseRequested => {
                             return self.update(Msg::ClosePopup);
                         }
                         _ => {}
                     }
                 }
-            }
+            }            
+
             Msg::ToggleCityPicker => {
                 self.city_picker_open = !self.city_picker_open;
                 self.city_search.clear();
@@ -434,15 +432,9 @@ impl MoonWindowsApp {
                 );
             }
             Msg::ScrollStripToCurrent => {
-                let progress = ((self.info.day.saturating_sub(6)) as f32 / 18.0).clamp(0.0, 1.0);
-                return scrollable::snap_to(
-                    view::lunation_scroll_id(),
-                    RelativeOffset {
-                        x: progress,
-                        y: 0.0,
-                    },
-                );
-            }
+                return self.center_strip_task();
+            }            
+
             Msg::StripHoverEnter(idx) => {
                 self.hovered_strip_idx = Some(idx);
             }
@@ -508,9 +500,27 @@ impl MoonWindowsApp {
         };
         Subscription::batch([tick, poll_tray, win_events, auto_scroll])
     }
+
     fn theme(&self, _id: Id) -> Theme {
         Theme::Dark
     }
+
+    fn center_strip_task(&self) -> Task<Msg> {
+        // 29 items * ~26px average width (18px + 4px padding + 4px spacing) + 16px horizontal padding
+        let total_content_width = 770.0_f32;
+        let visible_width = POPUP_WIDTH - 24.0; // 470 - 12px left/right container padding
+        let max_scroll = (total_content_width - visible_width).max(1.0);
+
+        let item_center_x = 8.0 + (self.info.day.saturating_sub(1) as f32) * 26.0 + 14.0;
+        let target_x = (item_center_x - visible_width * 0.5).clamp(0.0, max_scroll);
+        let rel_x = (target_x / max_scroll).clamp(0.0, 1.0);
+
+        scrollable::snap_to(
+            view::lunation_scroll_id(),
+            RelativeOffset { x: rel_x, y: 0.0 },
+        )
+    }
+
 }
 pub fn main() -> iced::Result {
     iced::daemon("Moon Phase", MoonWindowsApp::update, MoonWindowsApp::view)
