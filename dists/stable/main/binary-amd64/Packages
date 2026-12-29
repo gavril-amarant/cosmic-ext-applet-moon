@@ -1,14 +1,14 @@
 Package: cosmic-ext-applet-moon
-Version: 1.2.6
+Version: 1.2.7
 Architecture: amd64
 Maintainer: Gavril Amarant
-Installed-Size: 32541
+Installed-Size: 32543
 Depends: libc6 (>= 2.39), libxkbcommon0 (>= 0.5.0)
-Filename: pool/main/cosmic-ext-applet-moon_1.2.6_amd64.deb
-Size: 8297500
-MD5sum: 8c701d775531c11140d32e3f50c99bc9
-SHA1: dbee883c50f2670646f225b3f276155bc6c5365d
-SHA256: 2ce73cfebddb93942164b9dcc543f89b0789a894869b00ad3e0e7ba0eb35d024
+Filename: pool/main/cosmic-ext-applet-moon_1.2.7_amd64.deb
+Size: 8296812
+MD5sum: 6b65481d96b7311dc9e7fe97139b7607
+SHA1: 27c24797eedd872afb2acf217de7638585d4bab4
+SHA256: 69b3098fa80ad77e2e9d700a85466ea354c10ad82cef00ce4e8f2bd2b4628321
 Section: utils
 Priority: optional
 Homepage: https://github.com/gavril-amarant/cosmic-ext-applet-moon#readme-ov-file
